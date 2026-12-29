@@ -1,0 +1,148 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['AUTO', 'CLEAN_NOTE', 'ACTION_ITEMS', 'EMAIL', 'MESSAGE', 'SUMMARY', 'JOURNAL'];
+    }
+
+    function isValidTone(tone) {
+      return tone is string && tone in ['NATURAL', 'CONCISE', 'PROFESSIONAL', 'WARM', 'DIRECT'];
+    }
+
+    function isValidStringList(items, maxSize) {
+      return items is list &&
+             items.size() <= maxSize &&
+             (items.size() == 0 || items[0] is string);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             isValidMode(data.defaultMode) &&
+             isValidTone(data.tone) &&
+             (!('customVocabulary' in data) || isValidStringList(data.customVocabulary, 40)) &&
+             (!('customInstruction' in data) || (data.customInstruction is string && data.customInstruction.size() <= 500)) &&
+             data.removeFillers is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVoiceNote(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.rawTranscript is string && data.rawTranscript.size() <= 25000 &&
+             data.formattedContent is string && data.formattedContent.size() >= 1 && data.formattedContent.size() <= 30000 &&
+             data.detectedIntent is string && data.detectedIntent.size() >= 1 && data.detectedIntent.size() <= 60 &&
+             isValidMode(data.outputMode) &&
+             isValidTone(data.tone) &&
+             (!('customPrompt' in data) || (data.customPrompt is string && data.customPrompt.size() <= 500)) &&
+             (!('actionItems' in data) || isValidStringList(data.actionItems, 30)) &&
+             (!('tags' in data) || isValidStringList(data.tags, 10)) &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 3600 &&
+             data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 20000 &&
+             data.pinned is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User Preferences Document ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'defaultMode', 'tone', 'removeFillers', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'defaultMode', 'tone',
+                         'customVocabulary', 'customInstruction', 'removeFillers',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'defaultMode', 'tone',
+                         'customVocabulary', 'customInstruction', 'removeFillers', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- User-Scoped Voice Notes Subcollection ---
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'rawTranscript', 'formattedContent',
+                           'detectedIntent', 'outputMode', 'tone',
+                           'durationSeconds', 'wordCount', 'pinned',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'rawTranscript', 'formattedContent',
+                           'detectedIntent', 'outputMode', 'tone',
+                           'customPrompt', 'actionItems', 'tags',
+                           'durationSeconds', 'wordCount', 'pinned',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidVoiceNote(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         isValidVoiceNote(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Toggle pin status
+                           incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+                           // Action: Edit or AI-reformat note content
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'rawTranscript', 'formattedContent',
+                             'detectedIntent', 'outputMode', 'tone',
+                             'customPrompt', 'actionItems', 'tags',
+                             'wordCount', 'pinned', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+    }
+  }
+}

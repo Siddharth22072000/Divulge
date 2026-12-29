@@ -1,0 +1,6 @@
+{
+  "name": "Divulge",
+  "description": "AI voice note studio that transcribes speech and formats it into clean, intent-aware notes, emails, action items, and messages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

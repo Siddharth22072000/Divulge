@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "User Preferences",
+      "description": "Per-user formatting defaults, voice dictionary, and tone preferences for Divulge.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in greetings."
+        },
+        "defaultMode": {
+          "type": "string",
+          "enum": ["AUTO", "CLEAN_NOTE", "ACTION_ITEMS", "EMAIL", "MESSAGE", "SUMMARY", "JOURNAL"],
+          "description": "Default AI intent output format."
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["NATURAL", "CONCISE", "PROFESSIONAL", "WARM", "DIRECT"],
+          "description": "Default writing tone for formatted notes."
+        },
+        "customVocabulary": {
+          "type": "array",
+          "description": "Bounded list of custom terms, names, or jargon to preserve during transcription."
+        },
+        "customInstruction": {
+          "type": "string",
+          "description": "Optional standing instruction applied to AI note formatting."
+        },
+        "removeFillers": {
+          "type": "boolean",
+          "description": "Whether filler words (um, uh, like) should be stripped."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when preferences were created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when preferences were last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "defaultMode", "tone", "removeFillers", "createdAt", "updatedAt"]
+    },
+    "VoiceNote": {
+      "title": "Voice Note",
+      "description": "An AI-transcribed and intent-formatted voice note owned by a single user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the note owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short AI-generated or user-edited title for the note."
+        },
+        "rawTranscript": {
+          "type": "string",
+          "description": "Verbatim spoken transcript or original dictated input."
+        },
+        "formattedContent": {
+          "type": "string",
+          "description": "Polished AI-formatted note matching the detected or chosen intent."
+        },
+        "detectedIntent": {
+          "type": "string",
+          "description": "Human-readable label describing what the user wanted (e.g., Action Items, Email Draft)."
+        },
+        "outputMode": {
+          "type": "string",
+          "enum": ["AUTO", "CLEAN_NOTE", "ACTION_ITEMS", "EMAIL", "MESSAGE", "SUMMARY", "JOURNAL"],
+          "description": "Selected formatting mode."
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["NATURAL", "CONCISE", "PROFESSIONAL", "WARM", "DIRECT"],
+          "description": "Tone applied to the generated output."
+        },
+        "customPrompt": {
+          "type": "string",
+          "description": "Optional user refinement prompt applied when generating the note."
+        },
+        "actionItems": {
+          "type": "array",
+          "description": "Extracted actionable tasks (bounded list of strings)."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Short topical tags extracted for search and organization."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Length of the original voice recording in seconds."
+        },
+        "wordCount": {
+          "type": "integer",
+          "description": "Word count of the formatted output."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the note is pinned to the top of the library."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of note creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "rawTranscript",
+        "formattedContent",
+        "detectedIntent",
+        "outputMode",
+        "tone",
+        "durationSeconds",
+        "wordCount",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User profile and Divulge formatting preferences scoped strictly to the owner."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/VoiceNote" },
+      "description": "Private voice notes belonging strictly to the authenticated user."
+    }
+  }
+}
